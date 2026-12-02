@@ -784,7 +784,11 @@ class Joint : public MultibodyElement<T> {
   /// units of the bound depend on the joint type. For instance, the bound is in
   /// N⋅m for a revolute joint and in N for a prismatic joint.
   ///
-  /// @note Only discrete MultibodyPlant models support dry friction.
+  /// @note Only discrete MultibodyPlant models, and continuous models simulated
+  ///   with the "cenic" integration scheme and sampled output ports (see
+  ///   MultibodyPlant::SetUseSampledOutputPorts()), support dry friction. CENIC
+  ///   models dry friction itself; the continuous dynamics of the plant, e.g.,
+  ///   its time derivatives, always throw for a non-zero dry friction.
   /// @note Dry friction is not supported for T = symbolic::Expression. A
   ///   MultibodyPlant with a joint with non-zero default dry friction cannot be
   ///   converted to symbolic::Expression.

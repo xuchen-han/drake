@@ -6484,9 +6484,10 @@ Warning:
     MultibodyPlant prints a warning to console if joint limits are
     provided. If your simulation requires joint limits currently you
     must use a discrete MultibodyPlant model. Joint dry friction is
-    not supported either; evaluating the dynamics throws if any joint
-    has a non-zero dry friction bound in the Context, see
-    Joint∷GetDryFriction().
+    not supported either, except with the "cenic" integration scheme
+    and sampled output ports, see SetUseSampledOutputPorts(). The
+    continuous dynamics of the plant throw if any joint has a non-zero
+    dry friction bound in the Context, see Joint∷GetDryFriction().
 
 Raises:
     RuntimeError if ``time_step`` is negative.)""";

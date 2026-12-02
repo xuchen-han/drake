@@ -9,8 +9,6 @@
 #include <utility>
 #include <vector>
 
-#include <fmt/ranges.h>
-
 #include "drake/geometry/scene_graph_config.h"
 #include "drake/geometry/scene_graph_inspector.h"
 #include "drake/math/rotation_matrix.h"
@@ -94,29 +92,6 @@ void IcfBuilder<T>::UpdateModel(
     const IcfLinearFeedbackGains<T>* actuation_feedback,
     const IcfLinearFeedbackGains<T>* external_feedback, IcfModel<T>* model) {
   DRAKE_ASSERT(model != nullptr);
-  // Joint dry friction is a context parameter, so ValidatePlant() cannot check
-  // it.
-  // TODO(xuchen-han): Share this check with
-  // MultibodyPlant::ThrowIfUnsupportedContinuousTimeDynamics(), e.g. through
-  // MultibodyPlantIcfAttorney, or remove it once ICF models joint dry friction.
-  // TODO(xuchen-han): Skip locked joints, as SapDriver does, since dry friction
-  // has no effect on them.
-  std::vector<std::string> joints_with_dry_friction;
-  for (JointIndex joint_index : plant_.GetJointIndices()) {
-    const Joint<T>& joint = plant_.get_joint(joint_index);
-    // Only joints with a single degree of freedom model dry friction.
-    if (joint.num_velocities() != 1) continue;
-    if (joint.GetDryFriction(context) != 0.0) {
-      joints_with_dry_friction.push_back(fmt::format("'{}'", joint.name()));
-    }
-  }
-  if (!joints_with_dry_friction.empty()) {
-    throw std::logic_error(fmt::format(
-        "The CENIC integrator does not yet support joint dry friction, but it "
-        "is specified for joint{} {} in the given MultibodyPlant.",
-        joints_with_dry_friction.size() == 1 ? "" : "s",
-        fmt::join(joints_with_dry_friction, ", ")));
-  }
   const SpanningForest& forest = GetInternalTree(plant_).forest();
   const int nv = forest.num_velocities();
 
@@ -295,6 +270,9 @@ void IcfBuilder<T>::UpdateModel(
   // Limit constraints
   AllocateLimitConstraints(model);
   SetLimitConstraints(context, model);
+
+  // Joint friction constraints
+  SetJointFrictionConstraints(context, model);
 
   // Gain and external force constraints
   // N.B. external forces must come first, followed by actuation
@@ -756,6 +734,47 @@ void IcfBuilder<T>::SetLimitConstraints(const systems::Context<T>& context,
       }
     }
   }
+}
+
+template <typename T>
+void IcfBuilder<T>::SetJointFrictionConstraints(
+    const systems::Context<T>& context, IcfModel<T>* model) const {
+  DRAKE_ASSERT(model != nullptr);
+
+  JointFrictionConstraintsPool<T>& frictions =
+      model->joint_friction_constraints_pool();
+
+  // Joint dry friction is a context parameter, so the number of constraints can
+  // change between calls. We allocate a constraint for each joint, and shrink
+  // the pool to the constraints we set.
+  frictions.Resize(plant_.num_joints());
+  // We add constraints for locked joints too. IcfModel::ReduceInto() removes
+  // them with the locked DoFs.
+  int num_constraints = 0;
+  for (JointIndex joint_index : plant_.GetJointIndices()) {
+    const Joint<T>& joint = plant_.get_joint(joint_index);
+    // Only joints with a single degree of freedom model dry friction.
+    if (joint.num_velocities() != 1) continue;
+    const T& dry_friction = joint.GetDryFriction(context);
+    if (dry_friction == 0.0) continue;
+
+    // Joint::SetDryFriction() rejects these values, but a parameter written by
+    // other means can still hold them.
+    if (!(dry_friction > 0.0 && dry_friction < kInf)) {
+      throw std::logic_error(fmt::format(
+          "Joint '{}' has an invalid dry friction {}. Dry friction must be "
+          "non-negative and finite. See Joint::SetDryFriction().",
+          joint.name(), dry_friction));
+    }
+
+    const int velocity_start = joint.velocity_start();
+    const int clique = plant_facts_.velocity_to_clique[velocity_start];
+    DRAKE_ASSERT(clique >= 0);
+    const int clique_dof = velocity_start - plant_facts_.clique_start[clique];
+    frictions.Set(num_constraints, clique, clique_dof, dry_friction);
+    ++num_constraints;
+  }
+  frictions.Resize(num_constraints);
 }
 
 template <typename T>

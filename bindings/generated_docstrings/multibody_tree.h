@@ -3820,7 +3820,12 @@ instance, the bound is in N⋅m for a revolute joint and in N for a
 prismatic joint.
 
 Note:
-    Only discrete MultibodyPlant models support dry friction.
+    Only discrete MultibodyPlant models, and continuous models
+    simulated with the "cenic" integration scheme and sampled output
+    ports (see MultibodyPlant∷SetUseSampledOutputPorts()), support dry
+    friction. CENIC models dry friction itself; the continuous
+    dynamics of the plant, e.g., its time derivatives, always throw
+    for a non-zero dry friction.
 
 Note:
     Dry friction is not supported for T = symbolic∷Expression. A

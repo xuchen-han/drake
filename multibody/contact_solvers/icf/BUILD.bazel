@@ -427,6 +427,20 @@ drake_cc_googletest(
 )
 
 drake_cc_googletest(
+    name = "joint_friction_sim_test",
+    timeout = "moderate",
+    deps = [
+        ":icf_model",
+        "//multibody/cenic:cenic_integrator",
+        "//multibody/parsing",
+        "//multibody/plant",
+        "//multibody/plant:multibody_plant_config_functions",
+        "//systems/analysis:simulator",
+        "//systems/framework:diagram_builder",
+    ],
+)
+
+drake_cc_googletest(
     name = "limit_constraints_pool_test",
     deps = [
         ":icf_data",
